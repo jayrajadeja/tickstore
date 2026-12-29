@@ -34,6 +34,9 @@ Requires Go 1.26+ (see `go.mod`). No third-party dependencies.
 # ingest a raw 25-byte record stream (from a file or a pipe) into a symbol's log
 lob-replay --emit | tickstore ingest --dir data --symbol SYNTH
 
+# slow live stream: write every record through so readers see it immediately
+some-live-source | tickstore ingest --dir data --symbol AAPL --flush
+
 # range query over logical time (inclusive), ascending
 tickstore query --dir data --symbol SYNTH --from 1000 --to 2000
 

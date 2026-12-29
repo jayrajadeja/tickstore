@@ -20,7 +20,7 @@ func TestServeSmoke(t *testing.T) {
 		{TS: 2, Price: 101, Qty: 2, Side: tick.Sell},
 		{TS: 3, Price: 102, Qty: 1, Side: tick.Buy},
 	}
-	if err := runIngest(dir, "X", bytes.NewReader(encodeStream(t, ticks))); err != nil {
+	if err := runIngest(dir, "X", bytes.NewReader(encodeStream(t, ticks)), false); err != nil {
 		t.Fatalf("runIngest: %v", err)
 	}
 

@@ -20,7 +20,7 @@ func goldenTicks() []tick.Tick {
 
 func TestEndToEndIngestQuery(t *testing.T) {
 	dir := t.TempDir()
-	if err := runIngest(dir, "SYNTH", bytes.NewReader(encodeStream(t, goldenTicks()))); err != nil {
+	if err := runIngest(dir, "SYNTH", bytes.NewReader(encodeStream(t, goldenTicks())), false); err != nil {
 		t.Fatalf("runIngest: %v", err)
 	}
 
