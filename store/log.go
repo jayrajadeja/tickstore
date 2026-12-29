@@ -140,6 +140,10 @@ func (a *Appender) Append(t tick.Tick) error {
 	return nil
 }
 
+// Flush writes buffered records to the log so concurrent readers see them. The
+// sparse index is still persisted only on Close; readers tolerate a stale one.
+func (a *Appender) Flush() error { return a.w.Flush() }
+
 // Close flushes buffered records (so the log is durable before the index that
 // points into it), persists the sparse index atomically, and closes the file.
 func (a *Appender) Close() error {

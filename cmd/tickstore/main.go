@@ -40,7 +40,9 @@ func formatTick(t tick.Tick) string {
 // runIngest reads RecordSize-byte records from in until EOF and appends them to
 // <dir>/<symbol>.log. A partial trailing record is an error (whole records read
 // so far are still flushed).
-func runIngest(dir, symbol string, in io.Reader) error {
+// runIngest appends a record stream to symbol's log. With flush, every record is
+// written through immediately (for slow live streams).
+func runIngest(dir, symbol string, in io.Reader, flush bool) error {
 	s := store.New(dir)
 	a, err := s.OpenAppender(symbol)
 	if err != nil {
@@ -69,6 +71,12 @@ func runIngest(dir, symbol string, in io.Reader) error {
 		if aerr := a.Append(t); aerr != nil {
 			a.Close()
 			return aerr
+		}
+		if flush {
+			if ferr := a.Flush(); ferr != nil {
+				a.Close()
+				return ferr
+			}
 		}
 	}
 	return a.Close()
@@ -165,11 +173,12 @@ func main() {
 		fs := flag.NewFlagSet("ingest", flag.ExitOnError)
 		dir := fs.String("dir", "data", "data directory")
 		symbol := fs.String("symbol", "", "symbol to ingest into")
+		flush := fs.Bool("flush", false, "flush every record (live streams)")
 		fs.Parse(args)
 		if *symbol == "" {
 			err = errors.New("ingest: --symbol is required")
 		} else {
-			err = runIngest(*dir, *symbol, os.Stdin)
+			err = runIngest(*dir, *symbol, os.Stdin, *flush)
 		}
 	case "query":
 		fs := flag.NewFlagSet("query", flag.ExitOnError)

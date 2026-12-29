@@ -2,11 +2,14 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/jayrajadeja/tickstore/store"
 	"github.com/jayrajadeja/tickstore/tick"
 )
 
@@ -37,7 +40,7 @@ func TestIngestThenDump(t *testing.T) {
 		{TS: 1, Price: 100, Qty: 5, Side: tick.Buy},
 		{TS: 2, Price: 101, Qty: 2, Side: tick.Sell},
 	}
-	if err := runIngest(dir, "X", bytes.NewReader(encodeStream(t, ticks))); err != nil {
+	if err := runIngest(dir, "X", bytes.NewReader(encodeStream(t, ticks)), false); err != nil {
 		t.Fatalf("runIngest: %v", err)
 	}
 
@@ -56,7 +59,7 @@ func TestIngestTruncatedStreamErrors(t *testing.T) {
 	full := encodeStream(t, []tick.Tick{{TS: 1, Price: 100, Qty: 5, Side: tick.Buy}})
 	truncated := append(full, 0x01, 0x02) // trailing partial record
 
-	err := runIngest(dir, "X", bytes.NewReader(truncated))
+	err := runIngest(dir, "X", bytes.NewReader(truncated), false)
 	if err == nil || !strings.Contains(err.Error(), "truncated") {
 		t.Fatalf("err = %v, want a truncated-stream error", err)
 	}
@@ -77,7 +80,7 @@ func TestReindexRebuildsAndQueryUnchanged(t *testing.T) {
 	for i := range ticks {
 		ticks[i] = tick.Tick{TS: int64(i), Price: int64(100 + i), Qty: 1, Side: tick.Buy}
 	}
-	if err := runIngest(dir, "X", bytes.NewReader(encodeStream(t, ticks))); err != nil {
+	if err := runIngest(dir, "X", bytes.NewReader(encodeStream(t, ticks)), false); err != nil {
 		t.Fatalf("runIngest: %v", err)
 	}
 
@@ -112,5 +115,32 @@ func TestReindexRebuildsAndQueryUnchanged(t *testing.T) {
 func TestReindexMissingLogErrors(t *testing.T) {
 	if err := runReindex(t.TempDir(), "NOPE", &bytes.Buffer{}); err == nil {
 		t.Fatal("expected error reindexing a missing log")
+	}
+}
+
+func TestIngestFlushMakesRecordsVisibleBeforeClose(t *testing.T) {
+	dir := t.TempDir()
+	pr, pw := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- runIngest(dir, "X", pr, true) }()
+
+	if _, err := pw.Write(encodeStream(t, []tick.Tick{{TS: 1, Price: 100, Qty: 5, Side: tick.Buy}})); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	s := store.New(dir)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		got, err := s.Last("X", 1)
+		if err == nil && len(got) == 1 && got[0].TS == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("record not visible before close: got=%v err=%v", got, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	pw.Close()
+	if err := <-done; err != nil {
+		t.Fatalf("runIngest: %v", err)
 	}
 }
